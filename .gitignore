@@ -1,0 +1,15 @@
+*.iml
+.gradle/
+build/
+local.properties
+.idea/
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Firebase config - contains project-specific keys, don't commit
+app/google-services.json
+
+# Room schema exports (nice to keep, but regenerable)
+app/schemas/

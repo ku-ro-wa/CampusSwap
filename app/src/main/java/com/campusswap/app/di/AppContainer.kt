@@ -1,0 +1,31 @@
+package com.campusswap.app.di
+
+import android.content.Context
+import com.campusswap.app.data.local.CampusSwapDatabase
+import com.campusswap.app.data.remote.FirebaseAuthDataSource
+import com.campusswap.app.data.remote.FirestoreItemDataSource
+import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ItemRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+
+/**
+ * Manual DI container (no Hilt) - one instance lives on [com.campusswap.app.CampusSwapApp]
+ * and hands out the repositories every screen's ViewModel is built from.
+ */
+class AppContainer(context: Context) {
+
+    private val applicationScope = CoroutineScope(SupervisorJob())
+
+    private val database = CampusSwapDatabase.getInstance(context)
+    private val firestoreItemDataSource = FirestoreItemDataSource()
+    private val firebaseAuthDataSource = FirebaseAuthDataSource()
+
+    val itemRepository = ItemRepository(
+        itemDao = database.itemDao(),
+        remoteDataSource = firestoreItemDataSource,
+        externalScope = applicationScope
+    )
+
+    val authRepository = AuthRepository(firebaseAuthDataSource)
+}

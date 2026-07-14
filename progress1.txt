@@ -1,0 +1,11 @@
+Gradle skeleton — settings.gradle.kts, root build.gradle.kts, gradle/libs.versions.toml (version catalog with Compose, Navigation, Room, Firebase, Coil, Coroutines), and app/build.gradle.kts wired to it.
+
+Data layer:
+
+Item.kt, User.kt, InterestEntry.kt
+ItemEntity.kt, ItemDao.kt, CampusSwapDatabase.kt — Room cache
+FirestoreItemDataSource.kt, FirebaseAuthDataSource.kt — remote
+ItemRepository.kt: Room is the read source of truth, a background job mirrors Firestore's real-time listener into Room — this is the "trickiest part" from the plan's Day 8-9, done up front. AuthRepository.kt is a thin wrapper.
+AppContainer.kt — manual DI, no Hilt
+MainActivity.kt is a throwaway smoke test (shows live synced item count) proving the whole stack wires together — real screens are next.
+README.md has the Firebase console steps(create project, register com.campusswap.app, download google-services.json, enable Email/Password auth + Firestore in test mode).
