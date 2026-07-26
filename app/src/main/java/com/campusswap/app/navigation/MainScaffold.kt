@@ -1,8 +1,9 @@
 package com.campusswap.app.navigation
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.FloatingActionButton
@@ -31,9 +32,9 @@ private val bottomTabs = listOf(Screen.Browse, Screen.MyListings, Screen.Profile
 
 private fun iconFor(screen: Screen): ImageVector = when (screen) {
     Screen.Browse -> Icons.Default.Search
-    Screen.MyListings -> Icons.Default.List
+    Screen.MyListings -> Icons.AutoMirrored.Filled.List
     Screen.Profile -> Icons.Default.Person
-    else -> Icons.Default.List
+    else -> Icons.AutoMirrored.Filled.List
 }
 
 private fun labelFor(screen: Screen): String = when (screen) {

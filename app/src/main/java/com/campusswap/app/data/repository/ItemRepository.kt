@@ -5,12 +5,16 @@ import com.campusswap.app.data.local.toEntity
 import com.campusswap.app.data.local.toItem
 import com.campusswap.app.data.model.InterestEntry
 import com.campusswap.app.data.model.Item
+import android.util.Log
 import com.campusswap.app.data.remote.FirestoreItemDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+private const val TAG = "ItemRepository"
 
 /**
  * Single source of truth for listings. UI reads only from Room (fast, offline-friendly);
@@ -36,9 +40,11 @@ class ItemRepository(
     fun startActiveItemsSync() {
         if (activeSyncJob?.isActive == true) return
         activeSyncJob = externalScope.launch {
-            remoteDataSource.observeActiveItems().collect { items ->
-                itemDao.upsertAll(items.map { it.toEntity(System.currentTimeMillis()) })
-            }
+            remoteDataSource.observeActiveItems()
+                .catch { e -> Log.e(TAG, "Active items sync from Firestore failed, keeping Room cache as-is", e) }
+                .collect { items ->
+                    itemDao.upsertAll(items.map { it.toEntity(System.currentTimeMillis()) })
+                }
         }
     }
 
