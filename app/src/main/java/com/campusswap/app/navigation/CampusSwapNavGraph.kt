@@ -56,7 +56,11 @@ fun CampusSwapNavGraph(authRepository: AuthRepository, itemRepository: ItemRepos
             )
         }
         composable(Screen.PostItem.route) {
-            PostItemScreen(onDone = { navController.popBackStack() })
+            PostItemScreen(
+                itemRepository = itemRepository,
+                authRepository = authRepository,
+                onDone = { navController.popBackStack() }
+            )
         }
     }
 
