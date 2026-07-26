@@ -52,6 +52,7 @@ fun CampusSwapNavGraph(authRepository: AuthRepository, itemRepository: ItemRepos
             ItemDetailScreen(
                 itemId = itemId,
                 itemRepository = itemRepository,
+                authRepository = authRepository,
                 onBack = { navController.popBackStack() }
             )
         }
