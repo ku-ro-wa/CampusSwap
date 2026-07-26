@@ -46,4 +46,9 @@ class FirebaseAuthDataSource(
     fun signOut() {
         auth.signOut()
     }
+
+    suspend fun getCurrentUserName(): String? {
+        val uid = currentUserId ?: return null
+        return firestore.collection("users").document(uid).get().await().getString("name")
+    }
 }

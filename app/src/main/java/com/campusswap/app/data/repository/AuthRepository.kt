@@ -17,4 +17,6 @@ class AuthRepository(
         authDataSource.signUp(name, email, password)
 
     fun signOut() = authDataSource.signOut()
+
+    suspend fun getCurrentUserName(): String? = authDataSource.getCurrentUserName()
 }
