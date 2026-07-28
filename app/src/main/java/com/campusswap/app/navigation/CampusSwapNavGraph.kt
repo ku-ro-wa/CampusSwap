@@ -67,6 +67,9 @@ fun CampusSwapNavGraph(
                 onBack = { navController.popBackStack() },
                 onMessageSeller = { conversationId ->
                     navController.navigate(Screen.ChatThread.createRoute(conversationId))
+                },
+                onEdit = { editItemId ->
+                    navController.navigate(Screen.EditItem.createRoute(editItemId))
                 }
             )
         }
@@ -74,6 +77,18 @@ fun CampusSwapNavGraph(
             PostItemScreen(
                 itemRepository = itemRepository,
                 authRepository = authRepository,
+                onDone = { navController.popBackStack() }
+            )
+        }
+        composable(
+            route = Screen.EditItem.route,
+            arguments = listOf(navArgument("itemId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val editItemId = backStackEntry.arguments?.getString("itemId").orEmpty()
+            PostItemScreen(
+                itemRepository = itemRepository,
+                authRepository = authRepository,
+                editItemId = editItemId,
                 onDone = { navController.popBackStack() }
             )
         }

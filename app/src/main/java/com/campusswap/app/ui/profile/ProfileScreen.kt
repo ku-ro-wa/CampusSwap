@@ -34,18 +34,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.campusswap.app.BuildConfig
 import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ItemRepository
 import com.campusswap.app.data.repository.UserRepository
 
 @Composable
 fun ProfileScreen(
     userRepository: UserRepository,
     authRepository: AuthRepository,
+    itemRepository: ItemRepository,
     onConversationsClick: () -> Unit,
     viewModel: ProfileViewModel = viewModel(
         factory = ProfileViewModel.factory(
             userRepository,
             authRepository,
+            itemRepository,
             LocalContext.current.applicationContext
         )
     )
@@ -150,6 +154,16 @@ fun ProfileScreen(
 
         Button(onClick = { authRepository.signOut() }) {
             Text("Sign Out")
+        }
+
+        if (BuildConfig.DEBUG) {
+            OutlinedButton(
+                onClick = viewModel::seedDemoData,
+                enabled = !uiState.isSeeding,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (uiState.isSeeding) "Seeding..." else "Seed Demo Data")
+            }
         }
     }
 }

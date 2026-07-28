@@ -53,11 +53,13 @@ fun PostItemScreen(
     itemRepository: ItemRepository,
     authRepository: AuthRepository,
     onDone: () -> Unit,
+    editItemId: String? = null,
     viewModel: PostItemViewModel = viewModel(
         factory = PostItemViewModel.factory(
             itemRepository,
             authRepository,
-            LocalContext.current.applicationContext
+            LocalContext.current.applicationContext,
+            editItemId
         )
     )
 ) {
@@ -74,7 +76,7 @@ fun PostItemScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Post Item") },
+                title = { Text(if (uiState.isEditMode) "Edit Item" else "Post Item") },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -97,10 +99,10 @@ fun PostItemScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                val selectedImageUri = uiState.selectedImageUri
-                if (selectedImageUri != null) {
+                val photoModel = uiState.selectedImageUri ?: uiState.existingImageUrl
+                if (photoModel != null) {
                     AsyncImage(
-                        model = selectedImageUri,
+                        model = photoModel,
                         contentDescription = "Selected photo",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -186,7 +188,7 @@ fun PostItemScreen(
                 if (uiState.isLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("Post Item")
+                    Text(if (uiState.isEditMode) "Save Changes" else "Post Item")
                 }
             }
         }

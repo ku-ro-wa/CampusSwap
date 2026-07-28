@@ -22,7 +22,9 @@ private data class LocalState(
     val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
     val makeOfferState: MakeOfferState = MakeOfferState(),
-    val openConversationId: String? = null
+    val openConversationId: String? = null,
+    val isDeleteDialogOpen: Boolean = false,
+    val isDeleted: Boolean = false
 )
 
 class ItemDetailViewModel(
@@ -54,7 +56,9 @@ class ItemDetailViewModel(
             isActionInProgress = local.isActionInProgress,
             errorMessage = local.errorMessage,
             makeOfferState = local.makeOfferState,
-            openConversationId = local.openConversationId
+            openConversationId = local.openConversationId,
+            isDeleteDialogOpen = local.isDeleteDialogOpen,
+            isDeleted = local.isDeleted
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ItemDetailUiState())
 
@@ -204,6 +208,29 @@ class ItemDetailViewModel(
     }
 
     fun clearOpenConversation() = _localState.update { it.copy(openConversationId = null) }
+
+    fun openDeleteDialog() = _localState.update { it.copy(isDeleteDialogOpen = true) }
+
+    fun dismissDeleteDialog() = _localState.update { it.copy(isDeleteDialogOpen = false) }
+
+    fun deleteItem() {
+        val item = uiState.value.item ?: return
+        _localState.update { it.copy(isActionInProgress = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                itemRepository.deleteItem(item)
+                _localState.update { it.copy(isActionInProgress = false, isDeleteDialogOpen = false, isDeleted = true) }
+            } catch (e: Exception) {
+                _localState.update {
+                    it.copy(
+                        isActionInProgress = false,
+                        isDeleteDialogOpen = false,
+                        errorMessage = e.message ?: "Failed to delete listing"
+                    )
+                }
+            }
+        }
+    }
 
     companion object {
         fun factory(

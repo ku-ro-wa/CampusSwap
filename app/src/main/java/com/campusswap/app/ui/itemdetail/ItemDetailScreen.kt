@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ fun ItemDetailScreen(
     chatRepository: ChatRepository,
     onBack: () -> Unit,
     onMessageSeller: (String) -> Unit,
+    onEdit: (String) -> Unit,
     viewModel: ItemDetailViewModel = viewModel(
         factory = ItemDetailViewModel.factory(itemId, itemRepository, authRepository, chatRepository)
     )
@@ -71,6 +73,10 @@ fun ItemDetailScreen(
             onMessageSeller(conversationId)
             viewModel.clearOpenConversation()
         }
+    }
+
+    LaunchedEffect(uiState.isDeleted) {
+        if (uiState.isDeleted) onBack()
     }
 
     Scaffold(
@@ -162,6 +168,14 @@ fun ItemDetailScreen(
                         ) {
                             Text("Mark as Sold")
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onEdit(item.id) },
+                            enabled = !uiState.isActionInProgress,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Edit Listing")
+                        }
                     }
 
                     Spacer(Modifier.height(16.dp))
@@ -199,6 +213,16 @@ fun ItemDetailScreen(
                                 HorizontalDivider()
                             }
                         }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = viewModel::openDeleteDialog,
+                        enabled = !uiState.isActionInProgress,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Delete Listing")
                     }
                 } else {
                     if (item.status == ItemStatus.ACTIVE) {
@@ -252,6 +276,24 @@ fun ItemDetailScreen(
                         onCashAmountChange = viewModel::onCashAmountChange,
                         onConfirm = viewModel::submitOffer,
                         onDismiss = viewModel::dismissMakeOfferDialog
+                    )
+                }
+
+                if (uiState.isDeleteDialogOpen) {
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissDeleteDialog,
+                        title = { Text("Delete this listing?") },
+                        text = { Text("This can't be undone.") },
+                        confirmButton = {
+                            TextButton(onClick = viewModel::deleteItem, enabled = !uiState.isActionInProgress) {
+                                Text("Delete")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = viewModel::dismissDeleteDialog) {
+                                Text("Cancel")
+                            }
+                        }
                     )
                 }
             }

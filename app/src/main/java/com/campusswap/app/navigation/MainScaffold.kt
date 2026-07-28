@@ -106,6 +106,7 @@ fun MainScaffold(
                 ProfileScreen(
                     userRepository = userRepository,
                     authRepository = authRepository,
+                    itemRepository = itemRepository,
                     onConversationsClick = { rootNavController.navigate(Screen.ConversationList.route) }
                 )
             }

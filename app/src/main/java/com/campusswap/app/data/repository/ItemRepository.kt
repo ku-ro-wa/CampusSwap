@@ -64,9 +64,12 @@ class ItemRepository(
         itemDao.upsert(item.toEntity(System.currentTimeMillis()))
     }
 
-    suspend fun deleteItem(itemId: String) {
-        remoteDataSource.deleteItem(itemId)
-        itemDao.deleteById(itemId)
+    suspend fun deleteItem(item: Item) {
+        remoteDataSource.deleteItem(item.id)
+        item.imageUrl?.let { url ->
+            runCatching { storageDataSource.deleteImage(url) }
+        }
+        itemDao.deleteById(item.id)
     }
 
     suspend fun markInterested(itemId: String, userId: String, userName: String) {

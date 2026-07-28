@@ -15,5 +15,6 @@ data class ProfileUiState(
     val editSelectedImageUri: Uri? = null,
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
+    val isSeeding: Boolean = false,
     val errorMessage: String? = null
 )

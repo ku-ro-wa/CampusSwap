@@ -8,8 +8,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.campusswap.app.data.model.User
 import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ItemRepository
 import com.campusswap.app.data.repository.UserRepository
 import com.campusswap.app.util.compressImageForUpload
+import com.campusswap.app.util.seedDemoItems
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.launch
 class ProfileViewModel(
     private val userRepository: UserRepository,
     private val authRepository: AuthRepository,
+    private val itemRepository: ItemRepository,
     private val appContext: Context
 ) : ViewModel() {
 
@@ -110,10 +113,31 @@ class ProfileViewModel(
         }
     }
 
-    companion object {
-        fun factory(userRepository: UserRepository, authRepository: AuthRepository, appContext: Context) =
-            viewModelFactory {
-                initializer { ProfileViewModel(userRepository, authRepository, appContext) }
+    fun seedDemoData() {
+        val userId = authRepository.currentUserId
+        if (userId == null) {
+            _uiState.update { it.copy(errorMessage = "Not signed in") }
+            return
+        }
+        _uiState.update { it.copy(isSeeding = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                seedDemoItems(itemRepository, userId)
+                _uiState.update { it.copy(isSeeding = false) }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isSeeding = false, errorMessage = e.message ?: "Failed to seed demo data") }
             }
+        }
+    }
+
+    companion object {
+        fun factory(
+            userRepository: UserRepository,
+            authRepository: AuthRepository,
+            itemRepository: ItemRepository,
+            appContext: Context
+        ) = viewModelFactory {
+            initializer { ProfileViewModel(userRepository, authRepository, itemRepository, appContext) }
+        }
     }
 }

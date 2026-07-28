@@ -22,4 +22,8 @@ class StorageDataSource(
         ref.putBytes(imageBytes).await()
         return ref.downloadUrl.await().toString()
     }
+
+    suspend fun deleteImage(imageUrl: String) {
+        storage.getReferenceFromUrl(imageUrl).delete().await()
+    }
 }
