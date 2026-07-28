@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +36,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +52,7 @@ import coil.compose.AsyncImage
 import com.campusswap.app.data.repository.AuthRepository
 import com.campusswap.app.data.repository.ItemRepository
 import com.campusswap.app.ui.common.DropdownField
+import com.campusswap.app.ui.common.FullscreenImageDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +71,7 @@ fun PostItemScreen(
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showFullscreenPhoto by remember { mutableStateOf(false) }
 
     val pickImage = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -85,11 +93,17 @@ fun PostItemScreen(
             )
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(220.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable {
@@ -101,12 +115,24 @@ fun PostItemScreen(
             ) {
                 val photoModel = uiState.selectedImageUri ?: uiState.existingImageUrl
                 if (photoModel != null) {
+                    // Fit (not Crop) so the whole photo is visible regardless of its aspect
+                    // ratio - a portrait cover no longer gets cropped down to its middle band.
                     AsyncImage(
                         model = photoModel,
                         contentDescription = "Selected photo",
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
+                    IconButton(
+                        onClick = { showFullscreenPhoto = true },
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    ) {
+                        Icon(
+                            Icons.Default.Fullscreen,
+                            contentDescription = "View photo fullscreen",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Default.AddAPhoto, contentDescription = null)
@@ -137,7 +163,7 @@ fun PostItemScreen(
             OutlinedTextField(
                 value = uiState.price,
                 onValueChange = viewModel::onPriceChange,
-                label = { Text("Price") },
+                label = { Text("Price (₱)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth()
@@ -192,5 +218,10 @@ fun PostItemScreen(
                 }
             }
         }
+    }
+
+    if (showFullscreenPhoto) {
+        val photoModel = uiState.selectedImageUri ?: uiState.existingImageUrl
+        FullscreenImageDialog(model = photoModel, onDismiss = { showFullscreenPhoto = false })
     }
 }

@@ -1,38 +1,107 @@
 # CampusSwap
 
-Campus-scoped secondhand item swap board. See [campus-swap-app-plan.md](campus-swap-app-plan.md) for the full project plan.
+A campus-scoped secondhand item swap board for students to post, browse, and trade items
+(textbooks, electronics, dorm stuff, etc.) with people on their own campus. See
+[campus-swap-app-plan.md](campus-swap-app-plan.md) for the original project plan — the app has
+since grown past that plan's scope (per-listing chat and swap offers were both "stretch goals"
+that made it in).
 
-## What's here so far
+## Status: V1.0
 
-- Hand-written Gradle project (Kotlin DSL + version catalog in `gradle/libs.versions.toml`) — no Android Studio wizard was used, so open it via **Open an existing project** rather than **New Project**.
-- Package: `com.campusswap.app`, minSdk 26 / targetSdk 34.
-- Data layer only, per the plan's architecture:
-  - `data/model` — `Item`, `User`, `InterestEntry`
-  - `data/local` — Room (`ItemEntity`, `ItemDao`, `CampusSwapDatabase`) as the offline cache
-  - `data/remote` — `FirestoreItemDataSource`, `FirebaseAuthDataSource`
-  - `data/repository` — `ItemRepository` (Room is the read source of truth; a background job mirrors Firestore's real-time listener into Room), `AuthRepository`
-  - `di/AppContainer` — manual DI, built off `CampusSwapApp`
-- `MainActivity` is a throwaway placeholder (shows a live count of synced items) just to prove the data layer compiles and wires together end to end. Auth/Browse/Detail/Post/Profile screens and the nav graph are the next phase, per the plan's Day 3-7 split.
+Feature-complete MVP. Every screen in the nav graph is wired to real Firestore/Storage data —
+nothing left in the app is a placeholder.
+
+## Features
+
+- **Auth** — email/password sign-up and sign-in (Firebase Auth).
+- **Browse** — real-time list of active listings, text search, and category filter chips.
+- **Item Detail** — full-size photo (tap to view fullscreen), "I'm interested" with a visible
+  interest list, swap offers (propose one of your own items and/or a cash top-up), mark as
+  sold, edit/delete your own listings.
+- **Post / Edit Item** — title/description/price/category/condition form, photo picker with
+  on-device compression before upload, "open to swap" toggle with trade preferences.
+- **My Listings** — everything you've posted, with status (Active/Sold/Traded).
+- **Profile** — editable name/major/avatar, sign out.
+- **Chat** — one conversation thread per (item, buyer) pair, started from "Message Seller" on
+  an item; conversation list shows the other participant and last message.
+- **Currency** — prices are in Philippine Pesos (₱).
+
+## Tech stack
+
+- Kotlin + Jetpack Compose (Material 3), Navigation Compose for the nav graph (Auth ⇄ Main,
+  with Item Detail/Post/Chat as full-screen destinations over the bottom-nav Main graph).
+- **Firebase**: Auth (email/password), Firestore (items/users/conversations + subcollections,
+  real-time listeners), Storage (item photos + profile avatars).
+- **Room** as an offline-friendly read cache — the UI reads from Room; a background job mirrors
+  Firestore's real-time listener into Room, so `ItemRepository` is the single source of truth
+  writes go through.
+- Manual DI (`di/AppContainer`, no Hilt), Coil for async image loading.
+
+## Architecture
+
+- `data/model` — plain Kotlin data classes (`Item`, `User`, `InterestEntry`, `SwapOffer`,
+  `Conversation`, `ChatMessage`).
+- `data/local` — Room (`ItemEntity`, `ItemDao`, `CampusSwapDatabase`).
+- `data/remote` — one data source per Firebase surface (`FirestoreItemDataSource`,
+  `FirestoreUserDataSource`, `FirestoreChatDataSource`, `FirebaseAuthDataSource`,
+  `StorageDataSource`). Callers never see Firestore/Storage types directly.
+- `data/repository` — `ItemRepository`, `UserRepository`, `ChatRepository`, `AuthRepository`.
+- `di/AppContainer` — hands out repositories to every screen's ViewModel.
+- `navigation` — `Screen` (routes), `CampusSwapNavGraph` (Auth vs Main), `MainScaffold`
+  (bottom-nav tabs: Browse / My Listings / Profile).
+- `ui/<feature>` — one package per screen, each with `Screen` + `ViewModel` + `UiState`.
+
+## Security
+
+`firestore.rules` at the repo root holds the real production security rules — the project no
+longer runs on Firestore's default test-mode rules (those auto-expire 30 days after project
+creation and deny everything after). Rules enforce, per collection:
+
+- `items` — anyone signed in can read; only the poster (`postedBy == request.auth.uid`) can
+  update/delete their own listing, and can't reassign it to someone else's uid.
+- `items/{id}/interests`, `items/{id}/offers` — readable by any signed-in user (shown to every
+  viewer, not just the owner); writes are scoped to the acting user (an interest entry can only
+  be written by the user it's keyed on; only the item's owner can accept/decline an offer).
+- `users` — self-only read/write.
+- `conversations` and their `messages` — readable/writable only by participants
+  (`request.auth.uid in participantIds`); a message's `senderId` must match the caller, so one
+  participant can't spoof messages as the other.
+
+**This file has to be pasted into Firebase Console → Firestore Database → Rules and published
+by hand** — there's no Firebase CLI project (`firebase.json`) wired up in this repo yet, so
+edits here don't deploy themselves.
 
 ## First-time setup
 
 ### 1. Open the project
-Open this folder (`CampusSwap/`) in Android Studio via **File → Open**. It will prompt to sync Gradle — accept the suggested Gradle version if asked, since no wrapper jar is checked in yet (Android Studio generates it on first sync).
+Open this folder (`CampusSwap/`) in Android Studio via **File → Open**. It will prompt to sync
+Gradle — accept the suggested Gradle version if asked, since no wrapper jar is checked in yet
+(Android Studio generates it on first sync).
 
-### 2. Create the Firebase project (you have to do this in the browser — I can't create it for you)
-1. Go to the [Firebase console](https://console.firebase.google.com/) and click **Add project**. Name it something like `campusswap` (or `campusswap-dev` if you want separate dev/prod projects later).
-2. Once created, click **Add app → Android**.
-3. For the package name, enter exactly: `com.campusswap.app`
-4. Nickname can be anything (e.g. "CampusSwap Android"). Debug signing certificate SHA-1 is optional at this stage — only needed later for Google Sign-In, which is a stretch goal per the plan.
-5. Download the generated **`google-services.json`**.
-6. Place it at `app/google-services.json` in this project (same folder as `app/build.gradle.kts`). This file is already in `.gitignore` since it contains project-specific keys — if you're on a 2-person team, share it directly (Slack/Drive) rather than committing it, or remove it from `.gitignore` if you'd rather just commit it (common for client-side Firebase config, your call).
+### 2. Create the Firebase project (you have to do this in the browser)
+1. Go to the [Firebase console](https://console.firebase.google.com/) and click **Add project**.
+2. Once created, click **Add app → Android**. Package name must be exactly: `com.campusswap.app`
+3. Download the generated **`google-services.json`** and place it at `app/google-services.json`
+   (same folder as `app/build.gradle.kts`). It's gitignored since it contains project-specific
+   keys — share it directly with teammates rather than committing it.
 
-### 3. Enable Auth + Firestore in the console
+### 3. Enable Auth + Firestore + Storage in the console
 1. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable.**
-2. **Build → Firestore Database → Create database.** Start in **test mode** for development (locks down automatically after 30 days — you'll want to write real security rules before submitting/publishing; not done yet in this scaffold).
+2. **Build → Firestore Database → Create database.**
+3. **Build → Storage → Get started** (used for item photos and profile avatars).
+4. Paste the contents of this repo's `firestore.rules` into **Firestore Database → Rules** and
+   click **Publish** — don't leave it on the default test-mode rules.
 
 ### 4. Sync and run
-Back in Android Studio, sync Gradle again (it'll pick up `google-services.json` now) and run on an emulator or device. You should see "CampusSwap" and "Active listings synced from Firestore: 0" — that confirms Auth/Firestore/Room are all wired correctly.
+Back in Android Studio, sync Gradle again (it'll pick up `google-services.json` now) and run on
+an emulator or device.
 
-## Next steps
-Follow the plan's Week 1 timeline: Auth screen + ViewModel, then Browse/Item Detail, then Post/Edit Item, wiring each screen's ViewModel to `AppContainer`'s repositories.
+## Known limitations / ideas for V2
+
+- No push notifications (new interest/offer/message requires reopening the app to see).
+- Email/password only — no Google Sign-In yet (mentioned as a stretch goal in the original plan).
+- No pagination on Browse — every active item loads in one listener.
+- "Seed Demo Data" on the Profile screen (debug builds only) posts 10 placeholder listings under
+  the signed-in account, for populating Browse without manual data entry.
+- No Firebase CLI project set up — rules and any future Cloud Functions are deployed by hand via
+  the console.

@@ -1,6 +1,7 @@
 package com.campusswap.app.ui.itemdetail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -34,6 +36,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +56,7 @@ import com.campusswap.app.data.repository.AuthRepository
 import com.campusswap.app.data.repository.ChatRepository
 import com.campusswap.app.data.repository.ItemRepository
 import com.campusswap.app.ui.common.DropdownField
+import com.campusswap.app.ui.common.FullscreenImageDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +73,7 @@ fun ItemDetailScreen(
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showFullscreenPhoto by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.openConversationId) {
         uiState.openConversationId?.let { conversationId ->
@@ -101,17 +108,30 @@ fun ItemDetailScreen(
                         .fillMaxWidth()
                         .height(220.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .let { base -> if (item.imageUrl != null) base.clickable { showFullscreenPhoto = true } else base },
                     contentAlignment = Alignment.Center
                 ) {
                     val imageUrl = item.imageUrl
                     if (imageUrl != null) {
+                        // Fit (not Crop) so the whole photo is visible regardless of its aspect
+                        // ratio - a portrait cover no longer gets cropped down to its middle band.
                         AsyncImage(
                             model = imageUrl,
                             contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
+                        IconButton(
+                            onClick = { showFullscreenPhoto = true },
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = "View photo fullscreen",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     } else {
                         Icon(Icons.Default.Image, contentDescription = null)
                     }
@@ -121,7 +141,7 @@ fun ItemDetailScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(item.description)
                 Spacer(Modifier.height(8.dp))
-                Text("$${item.price} · ${item.condition} · ${item.category}")
+                Text("₱${item.price} · ${item.condition} · ${item.category}")
                 Text("Posted by ${item.postedByName}")
                 if (item.openToSwap) {
                     Spacer(Modifier.height(8.dp))
@@ -297,6 +317,12 @@ fun ItemDetailScreen(
                     )
                 }
             }
+        }
+    }
+
+    if (showFullscreenPhoto) {
+        uiState.item?.imageUrl?.let { imageUrl ->
+            FullscreenImageDialog(model = imageUrl, onDismiss = { showFullscreenPhoto = false })
         }
     }
 }

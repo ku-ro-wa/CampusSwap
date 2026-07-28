@@ -117,12 +117,15 @@ private val SEED_ITEMS = listOf(
 /** Debug-only demo helper: posts a batch of placeholder listings under [userId] so Browse
  * looks populated. Firestore security rules require postedBy to match the signed-in uid,
  * so every seeded item lands in that account's "My Listings" (postedByName is display-only
- * flavor text, not the real owner). See [com.campusswap.app.ui.profile.ProfileScreen]. */
+ * flavor text, not the real owner). Each item gets a deterministic id (keyed off [userId] and
+ * its index) so pressing the seed button again overwrites the same 10 docs instead of piling
+ * up duplicates. See [com.campusswap.app.ui.profile.ProfileScreen]. */
 suspend fun seedDemoItems(itemRepository: ItemRepository, userId: String) {
     val now = System.currentTimeMillis()
     SEED_ITEMS.forEachIndexed { index, seed ->
-        itemRepository.createItem(
+        itemRepository.updateItem(
             Item(
+                id = "seed_${userId}_$index",
                 title = seed.title,
                 description = seed.description,
                 category = seed.category,
