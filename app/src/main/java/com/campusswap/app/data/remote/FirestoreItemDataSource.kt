@@ -3,6 +3,8 @@ package com.campusswap.app.data.remote
 import com.campusswap.app.data.model.InterestEntry
 import com.campusswap.app.data.model.Item
 import com.campusswap.app.data.model.ItemStatus
+import com.campusswap.app.data.model.SwapOffer
+import com.campusswap.app.data.model.SwapOfferStatus
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.channels.awaitClose
@@ -11,8 +13,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 /**
- * Talks to the `items` collection (and its `interests` sub-collection) in Firestore.
- * Returns plain [Item]/[InterestEntry] models - callers never see Firestore types.
+ * Talks to the `items` collection (and its `interests`/`offers` sub-collections) in Firestore.
+ * Returns plain [Item]/[InterestEntry]/[SwapOffer] models - callers never see Firestore types.
  */
 class FirestoreItemDataSource(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
@@ -108,6 +110,56 @@ class FirestoreItemDataSource(
             }
         awaitClose { registration.remove() }
     }
+
+    suspend fun createSwapOffer(itemId: String, offer: SwapOffer): String {
+        val docRef = itemsCollection.document(itemId).collection("offers").document()
+        docRef.set(
+            mapOf(
+                "offererId" to offer.offererId,
+                "offererName" to offer.offererName,
+                "offeredItemId" to offer.offeredItemId,
+                "offeredItemTitle" to offer.offeredItemTitle,
+                "cashAmount" to offer.cashAmount,
+                "status" to offer.status.name,
+                "timestamp" to offer.timestamp
+            )
+        ).await()
+        return docRef.id
+    }
+
+    suspend fun updateSwapOfferStatus(itemId: String, offerId: String, status: SwapOfferStatus) {
+        itemsCollection.document(itemId)
+            .collection("offers")
+            .document(offerId)
+            .update("status", status.name)
+            .await()
+    }
+
+    fun observeSwapOffers(itemId: String): Flow<List<SwapOffer>> = callbackFlow {
+        val registration = itemsCollection.document(itemId)
+            .collection("offers")
+            .orderBy("timestamp", Query.Direction.DESCENDING)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
+                }
+                val offers = snapshot?.documents.orEmpty().map { doc ->
+                    SwapOffer(
+                        id = doc.id,
+                        offererId = doc.getString("offererId").orEmpty(),
+                        offererName = doc.getString("offererName").orEmpty(),
+                        offeredItemId = doc.getString("offeredItemId").orEmpty(),
+                        offeredItemTitle = doc.getString("offeredItemTitle").orEmpty(),
+                        cashAmount = doc.getDouble("cashAmount"),
+                        status = SwapOfferStatus.fromString(doc.getString("status").orEmpty()),
+                        timestamp = doc.getLong("timestamp") ?: 0L
+                    )
+                }
+                trySend(offers)
+            }
+        awaitClose { registration.remove() }
+    }
 }
 
 private fun com.google.firebase.firestore.DocumentSnapshot.toItem(): Item? {
@@ -123,6 +175,8 @@ private fun com.google.firebase.firestore.DocumentSnapshot.toItem(): Item? {
         postedBy = getString("postedBy").orEmpty(),
         postedByName = getString("postedByName").orEmpty(),
         status = ItemStatus.fromString(getString("status").orEmpty()),
+        openToSwap = getBoolean("openToSwap") ?: false,
+        swapPreferences = getString("swapPreferences"),
         createdAt = getLong("createdAt") ?: 0L,
         updatedAt = getLong("updatedAt") ?: 0L
     )
@@ -139,6 +193,8 @@ private fun Item.toFirestoreMap(): Map<String, Any?> = mapOf(
     "postedBy" to postedBy,
     "postedByName" to postedByName,
     "status" to status.name,
+    "openToSwap" to openToSwap,
+    "swapPreferences" to swapPreferences,
     "createdAt" to createdAt,
     "updatedAt" to updatedAt
 )

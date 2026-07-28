@@ -1,5 +1,7 @@
 package com.campusswap.app.ui.postitem
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
@@ -7,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.campusswap.app.data.model.Item
 import com.campusswap.app.data.repository.AuthRepository
 import com.campusswap.app.data.repository.ItemRepository
+import com.campusswap.app.util.compressImageForUpload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,7 +18,8 @@ import kotlinx.coroutines.launch
 
 class PostItemViewModel(
     private val itemRepository: ItemRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val appContext: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PostItemUiState())
@@ -26,6 +30,9 @@ class PostItemViewModel(
     fun onPriceChange(value: String) = _uiState.update { it.copy(price = value, errorMessage = null) }
     fun onCategoryChange(value: String) = _uiState.update { it.copy(category = value) }
     fun onConditionChange(value: String) = _uiState.update { it.copy(condition = value) }
+    fun onImageSelected(uri: Uri?) = _uiState.update { it.copy(selectedImageUri = uri, errorMessage = null) }
+    fun onOpenToSwapChange(value: Boolean) = _uiState.update { it.copy(openToSwap = value) }
+    fun onSwapPreferencesChange(value: String) = _uiState.update { it.copy(swapPreferences = value) }
 
     fun submit() {
         val state = _uiState.value
@@ -51,6 +58,13 @@ class PostItemViewModel(
             try {
                 val userName = authRepository.getCurrentUserName().orEmpty()
                 val now = System.currentTimeMillis()
+                val imageUri = state.selectedImageUri
+                val imageUrl = if (imageUri != null) {
+                    val bytes = compressImageForUpload(appContext, imageUri)
+                    itemRepository.uploadItemImage(userId, bytes)
+                } else {
+                    null
+                }
                 itemRepository.createItem(
                     Item(
                         title = state.title.trim(),
@@ -58,8 +72,11 @@ class PostItemViewModel(
                         category = state.category,
                         price = price,
                         condition = state.condition,
+                        imageUrl = imageUrl,
                         postedBy = userId,
                         postedByName = userName,
+                        openToSwap = state.openToSwap,
+                        swapPreferences = state.swapPreferences.trim().ifBlank { null },
                         createdAt = now,
                         updatedAt = now
                     )
@@ -72,8 +89,9 @@ class PostItemViewModel(
     }
 
     companion object {
-        fun factory(itemRepository: ItemRepository, authRepository: AuthRepository) = viewModelFactory {
-            initializer { PostItemViewModel(itemRepository, authRepository) }
-        }
+        fun factory(itemRepository: ItemRepository, authRepository: AuthRepository, appContext: Context) =
+            viewModelFactory {
+                initializer { PostItemViewModel(itemRepository, authRepository, appContext) }
+            }
     }
 }

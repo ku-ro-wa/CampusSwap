@@ -5,37 +5,52 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.campusswap.app.data.model.ItemStatus
+import com.campusswap.app.data.model.SwapOffer
 import com.campusswap.app.data.repository.AuthRepository
 import com.campusswap.app.data.repository.ItemRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private data class ActionState(val isInProgress: Boolean = false, val errorMessage: String? = null)
+private data class LocalState(
+    val isActionInProgress: Boolean = false,
+    val errorMessage: String? = null,
+    val makeOfferState: MakeOfferState = MakeOfferState()
+)
 
 class ItemDetailViewModel(
-    itemId: String,
+    private val itemId: String,
     private val itemRepository: ItemRepository,
     private val authRepository: AuthRepository
 ) : ViewModel() {
 
-    private val _actionState = MutableStateFlow(ActionState())
+    private val _localState = MutableStateFlow(LocalState())
+
+    private val myActiveItemsFlow = authRepository.currentUserId
+        ?.let { itemRepository.observeItemsByUser(it) }
+        ?: flowOf(emptyList())
 
     val uiState: StateFlow<ItemDetailUiState> = combine(
         itemRepository.observeItem(itemId),
         itemRepository.observeInterests(itemId),
-        _actionState
-    ) { item, interests, actionState ->
+        itemRepository.observeSwapOffers(itemId),
+        myActiveItemsFlow,
+        _localState
+    ) { item, interests, swapOffers, myItems, local ->
         ItemDetailUiState(
             item = item,
             interests = interests,
+            swapOffers = swapOffers,
+            myActiveItems = myItems.filter { it.status == ItemStatus.ACTIVE && it.id != itemId },
             currentUserId = authRepository.currentUserId,
-            isActionInProgress = actionState.isInProgress,
-            errorMessage = actionState.errorMessage
+            isActionInProgress = local.isActionInProgress,
+            errorMessage = local.errorMessage,
+            makeOfferState = local.makeOfferState
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ItemDetailUiState())
 
@@ -44,7 +59,7 @@ class ItemDetailViewModel(
         val item = state.item ?: return
         val userId = state.currentUserId ?: return
 
-        _actionState.update { it.copy(isInProgress = true, errorMessage = null) }
+        _localState.update { it.copy(isActionInProgress = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 if (state.isInterested) {
@@ -53,9 +68,9 @@ class ItemDetailViewModel(
                     val userName = authRepository.getCurrentUserName().orEmpty()
                     itemRepository.markInterested(item.id, userId, userName)
                 }
-                _actionState.update { it.copy(isInProgress = false) }
+                _localState.update { it.copy(isActionInProgress = false) }
             } catch (e: Exception) {
-                _actionState.update { it.copy(isInProgress = false, errorMessage = e.message ?: "Something went wrong") }
+                _localState.update { it.copy(isActionInProgress = false, errorMessage = e.message ?: "Something went wrong") }
             }
         }
     }
@@ -63,13 +78,107 @@ class ItemDetailViewModel(
     fun markAsSold() {
         val item = uiState.value.item ?: return
 
-        _actionState.update { it.copy(isInProgress = true, errorMessage = null) }
+        _localState.update { it.copy(isActionInProgress = true, errorMessage = null) }
         viewModelScope.launch {
             try {
                 itemRepository.updateItem(item.copy(status = ItemStatus.SOLD, updatedAt = System.currentTimeMillis()))
-                _actionState.update { it.copy(isInProgress = false) }
+                _localState.update { it.copy(isActionInProgress = false) }
             } catch (e: Exception) {
-                _actionState.update { it.copy(isInProgress = false, errorMessage = e.message ?: "Failed to mark as sold") }
+                _localState.update { it.copy(isActionInProgress = false, errorMessage = e.message ?: "Failed to mark as sold") }
+            }
+        }
+    }
+
+    fun openMakeOfferDialog() = _localState.update {
+        it.copy(makeOfferState = MakeOfferState(isDialogOpen = true))
+    }
+
+    fun dismissMakeOfferDialog() = _localState.update {
+        it.copy(makeOfferState = MakeOfferState())
+    }
+
+    fun onOfferedItemSelected(itemId: String) = _localState.update {
+        it.copy(makeOfferState = it.makeOfferState.copy(selectedOfferedItemId = itemId, errorMessage = null))
+    }
+
+    fun onCashAmountChange(text: String) = _localState.update {
+        it.copy(makeOfferState = it.makeOfferState.copy(cashAmountText = text, errorMessage = null))
+    }
+
+    fun submitOffer() {
+        val state = uiState.value
+        val item = state.item ?: return
+        val userId = state.currentUserId ?: return
+        val offerState = state.makeOfferState
+
+        val selectedItemId = offerState.selectedOfferedItemId
+        val offeredItem = selectedItemId?.let { id -> state.myActiveItems.firstOrNull { it.id == id } }
+        if (offeredItem == null) {
+            _localState.update {
+                it.copy(makeOfferState = it.makeOfferState.copy(errorMessage = "Select one of your items to offer"))
+            }
+            return
+        }
+
+        val cashText = offerState.cashAmountText.trim()
+        val cashAmount = cashText.ifBlank { null }?.toDoubleOrNull()
+        if (cashText.isNotEmpty() && cashAmount == null) {
+            _localState.update {
+                it.copy(makeOfferState = it.makeOfferState.copy(errorMessage = "Enter a valid cash amount"))
+            }
+            return
+        }
+
+        _localState.update {
+            it.copy(makeOfferState = it.makeOfferState.copy(isSubmitting = true, errorMessage = null))
+        }
+        viewModelScope.launch {
+            try {
+                val userName = authRepository.getCurrentUserName().orEmpty()
+                itemRepository.createSwapOffer(
+                    itemId = item.id,
+                    offererId = userId,
+                    offererName = userName,
+                    offeredItemId = offeredItem.id,
+                    offeredItemTitle = offeredItem.title,
+                    cashAmount = cashAmount
+                )
+                _localState.update { it.copy(makeOfferState = MakeOfferState()) }
+            } catch (e: Exception) {
+                _localState.update {
+                    it.copy(
+                        makeOfferState = it.makeOfferState.copy(
+                            isSubmitting = false,
+                            errorMessage = e.message ?: "Failed to submit offer"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun acceptOffer(offer: SwapOffer) {
+        val item = uiState.value.item ?: return
+        _localState.update { it.copy(isActionInProgress = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                itemRepository.acceptSwapOffer(item, offer)
+                _localState.update { it.copy(isActionInProgress = false) }
+            } catch (e: Exception) {
+                _localState.update { it.copy(isActionInProgress = false, errorMessage = e.message ?: "Failed to accept offer") }
+            }
+        }
+    }
+
+    fun declineOffer(offer: SwapOffer) {
+        val item = uiState.value.item ?: return
+        _localState.update { it.copy(isActionInProgress = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                itemRepository.declineSwapOffer(item.id, offer.id)
+                _localState.update { it.copy(isActionInProgress = false) }
+            } catch (e: Exception) {
+                _localState.update { it.copy(isActionInProgress = false, errorMessage = e.message ?: "Failed to decline offer") }
             }
         }
     }
