@@ -17,6 +17,8 @@ data class ItemEntity(
     val postedBy: String,
     val postedByName: String,
     val status: String,
+    val openToSwap: Boolean,
+    val swapPreferences: String?,
     val createdAt: Long,
     val updatedAt: Long,
     val lastSynced: Long
@@ -33,6 +35,8 @@ fun ItemEntity.toItem(): Item = Item(
     postedBy = postedBy,
     postedByName = postedByName,
     status = ItemStatus.fromString(status),
+    openToSwap = openToSwap,
+    swapPreferences = swapPreferences,
     createdAt = createdAt,
     updatedAt = updatedAt
 )
@@ -48,6 +52,8 @@ fun Item.toEntity(lastSynced: Long): ItemEntity = ItemEntity(
     postedBy = postedBy,
     postedByName = postedByName,
     status = status.name,
+    openToSwap = openToSwap,
+    swapPreferences = swapPreferences,
     createdAt = createdAt,
     updatedAt = updatedAt,
     lastSynced = lastSynced

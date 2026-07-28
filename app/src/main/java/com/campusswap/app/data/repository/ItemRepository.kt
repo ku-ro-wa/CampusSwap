@@ -5,8 +5,12 @@ import com.campusswap.app.data.local.toEntity
 import com.campusswap.app.data.local.toItem
 import com.campusswap.app.data.model.InterestEntry
 import com.campusswap.app.data.model.Item
+import com.campusswap.app.data.model.ItemStatus
+import com.campusswap.app.data.model.SwapOffer
+import com.campusswap.app.data.model.SwapOfferStatus
 import android.util.Log
 import com.campusswap.app.data.remote.FirestoreItemDataSource
+import com.campusswap.app.data.remote.StorageDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +28,7 @@ private const val TAG = "ItemRepository"
 class ItemRepository(
     private val itemDao: ItemDao,
     private val remoteDataSource: FirestoreItemDataSource,
+    private val storageDataSource: StorageDataSource,
     private val externalScope: CoroutineScope
 ) {
     private var activeSyncJob: Job? = null
@@ -74,4 +79,41 @@ class ItemRepository(
 
     fun observeInterests(itemId: String): Flow<List<InterestEntry>> =
         remoteDataSource.observeInterests(itemId)
+
+    suspend fun uploadItemImage(ownerId: String, imageBytes: ByteArray): String =
+        storageDataSource.uploadItemImage(ownerId, imageBytes)
+
+    suspend fun createSwapOffer(
+        itemId: String,
+        offererId: String,
+        offererName: String,
+        offeredItemId: String,
+        offeredItemTitle: String,
+        cashAmount: Double?
+    ): String = remoteDataSource.createSwapOffer(
+        itemId,
+        SwapOffer(
+            offererId = offererId,
+            offererName = offererName,
+            offeredItemId = offeredItemId,
+            offeredItemTitle = offeredItemTitle,
+            cashAmount = cashAmount,
+            timestamp = System.currentTimeMillis()
+        )
+    )
+
+    fun observeSwapOffers(itemId: String): Flow<List<SwapOffer>> =
+        remoteDataSource.observeSwapOffers(itemId)
+
+    suspend fun declineSwapOffer(itemId: String, offerId: String) {
+        remoteDataSource.updateSwapOfferStatus(itemId, offerId, SwapOfferStatus.DECLINED)
+    }
+
+    suspend fun acceptSwapOffer(targetItem: Item, offer: SwapOffer) {
+        remoteDataSource.updateSwapOfferStatus(targetItem.id, offer.id, SwapOfferStatus.ACCEPTED)
+        val now = System.currentTimeMillis()
+        updateItem(targetItem.copy(status = ItemStatus.TRADED, updatedAt = now))
+        val offeredItem = remoteDataSource.getItem(offer.offeredItemId) ?: return
+        updateItem(offeredItem.copy(status = ItemStatus.TRADED, updatedAt = now))
+    }
 }

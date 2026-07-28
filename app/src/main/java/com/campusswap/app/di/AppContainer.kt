@@ -4,6 +4,7 @@ import android.content.Context
 import com.campusswap.app.data.local.CampusSwapDatabase
 import com.campusswap.app.data.remote.FirebaseAuthDataSource
 import com.campusswap.app.data.remote.FirestoreItemDataSource
+import com.campusswap.app.data.remote.StorageDataSource
 import com.campusswap.app.data.repository.AuthRepository
 import com.campusswap.app.data.repository.ItemRepository
 import kotlinx.coroutines.CoroutineScope
@@ -20,10 +21,12 @@ class AppContainer(context: Context) {
     private val database = CampusSwapDatabase.getInstance(context)
     private val firestoreItemDataSource = FirestoreItemDataSource()
     private val firebaseAuthDataSource = FirebaseAuthDataSource()
+    private val storageDataSource = StorageDataSource()
 
     val itemRepository = ItemRepository(
         itemDao = database.itemDao(),
         remoteDataSource = firestoreItemDataSource,
+        storageDataSource = storageDataSource,
         externalScope = applicationScope
     )
 

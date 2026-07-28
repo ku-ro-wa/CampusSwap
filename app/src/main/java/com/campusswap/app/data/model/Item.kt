@@ -2,7 +2,8 @@ package com.campusswap.app.data.model
 
 enum class ItemStatus {
     ACTIVE,
-    SOLD;
+    SOLD,
+    TRADED;
 
     companion object {
         fun fromString(value: String): ItemStatus =
@@ -21,6 +22,8 @@ data class Item(
     val postedBy: String = "",
     val postedByName: String = "",
     val status: ItemStatus = ItemStatus.ACTIVE,
+    val openToSwap: Boolean = false,
+    val swapPreferences: String? = null,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
