@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.campusswap.app.data.model.ItemStatus
 import com.campusswap.app.data.model.SwapOffer
 import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ChatRepository
 import com.campusswap.app.data.repository.ItemRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,13 +21,15 @@ import kotlinx.coroutines.launch
 private data class LocalState(
     val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
-    val makeOfferState: MakeOfferState = MakeOfferState()
+    val makeOfferState: MakeOfferState = MakeOfferState(),
+    val openConversationId: String? = null
 )
 
 class ItemDetailViewModel(
     private val itemId: String,
     private val itemRepository: ItemRepository,
-    private val authRepository: AuthRepository
+    private val authRepository: AuthRepository,
+    private val chatRepository: ChatRepository
 ) : ViewModel() {
 
     private val _localState = MutableStateFlow(LocalState())
@@ -50,7 +53,8 @@ class ItemDetailViewModel(
             currentUserId = authRepository.currentUserId,
             isActionInProgress = local.isActionInProgress,
             errorMessage = local.errorMessage,
-            makeOfferState = local.makeOfferState
+            makeOfferState = local.makeOfferState,
+            openConversationId = local.openConversationId
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ItemDetailUiState())
 
@@ -183,9 +187,32 @@ class ItemDetailViewModel(
         }
     }
 
+    fun messageSeller() {
+        val item = uiState.value.item ?: return
+        val userId = uiState.value.currentUserId ?: return
+
+        _localState.update { it.copy(isActionInProgress = true, errorMessage = null) }
+        viewModelScope.launch {
+            try {
+                val userName = authRepository.getCurrentUserName().orEmpty()
+                val conversation = chatRepository.getOrCreateConversation(item, userId, userName)
+                _localState.update { it.copy(isActionInProgress = false, openConversationId = conversation.id) }
+            } catch (e: Exception) {
+                _localState.update { it.copy(isActionInProgress = false, errorMessage = e.message ?: "Failed to start conversation") }
+            }
+        }
+    }
+
+    fun clearOpenConversation() = _localState.update { it.copy(openConversationId = null) }
+
     companion object {
-        fun factory(itemId: String, itemRepository: ItemRepository, authRepository: AuthRepository) = viewModelFactory {
-            initializer { ItemDetailViewModel(itemId, itemRepository, authRepository) }
+        fun factory(
+            itemId: String,
+            itemRepository: ItemRepository,
+            authRepository: AuthRepository,
+            chatRepository: ChatRepository
+        ) = viewModelFactory {
+            initializer { ItemDetailViewModel(itemId, itemRepository, authRepository, chatRepository) }
         }
     }
 }

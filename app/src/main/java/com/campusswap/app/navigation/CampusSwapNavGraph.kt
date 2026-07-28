@@ -9,8 +9,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ChatRepository
 import com.campusswap.app.data.repository.ItemRepository
+import com.campusswap.app.data.repository.UserRepository
 import com.campusswap.app.ui.auth.AuthScreen
+import com.campusswap.app.ui.chat.ChatThreadScreen
+import com.campusswap.app.ui.chat.ConversationListScreen
 import com.campusswap.app.ui.itemdetail.ItemDetailScreen
 import com.campusswap.app.ui.postitem.PostItemScreen
 import kotlinx.coroutines.flow.drop
@@ -20,7 +24,12 @@ private const val MAIN_ROUTE = "main"
 /** Root graph: Auth vs Main, per the plan's architecture. ItemDetail/PostItem sit alongside Main
  * as full-screen destinations so they cover the bottom nav when pushed. */
 @Composable
-fun CampusSwapNavGraph(authRepository: AuthRepository, itemRepository: ItemRepository) {
+fun CampusSwapNavGraph(
+    authRepository: AuthRepository,
+    itemRepository: ItemRepository,
+    userRepository: UserRepository,
+    chatRepository: ChatRepository
+) {
     val navController = rememberNavController()
     val startDestination = remember {
         if (authRepository.currentUserId != null) MAIN_ROUTE else Screen.Auth.route
@@ -41,7 +50,8 @@ fun CampusSwapNavGraph(authRepository: AuthRepository, itemRepository: ItemRepos
             MainScaffold(
                 rootNavController = navController,
                 authRepository = authRepository,
-                itemRepository = itemRepository
+                itemRepository = itemRepository,
+                userRepository = userRepository
             )
         }
         composable(
@@ -53,7 +63,11 @@ fun CampusSwapNavGraph(authRepository: AuthRepository, itemRepository: ItemRepos
                 itemId = itemId,
                 itemRepository = itemRepository,
                 authRepository = authRepository,
-                onBack = { navController.popBackStack() }
+                chatRepository = chatRepository,
+                onBack = { navController.popBackStack() },
+                onMessageSeller = { conversationId ->
+                    navController.navigate(Screen.ChatThread.createRoute(conversationId))
+                }
             )
         }
         composable(Screen.PostItem.route) {
@@ -61,6 +75,28 @@ fun CampusSwapNavGraph(authRepository: AuthRepository, itemRepository: ItemRepos
                 itemRepository = itemRepository,
                 authRepository = authRepository,
                 onDone = { navController.popBackStack() }
+            )
+        }
+        composable(Screen.ConversationList.route) {
+            ConversationListScreen(
+                chatRepository = chatRepository,
+                authRepository = authRepository,
+                onBack = { navController.popBackStack() },
+                onConversationClick = { conversationId ->
+                    navController.navigate(Screen.ChatThread.createRoute(conversationId))
+                }
+            )
+        }
+        composable(
+            route = Screen.ChatThread.route,
+            arguments = listOf(navArgument("conversationId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val conversationId = backStackEntry.arguments?.getString("conversationId").orEmpty()
+            ChatThreadScreen(
+                conversationId = conversationId,
+                chatRepository = chatRepository,
+                authRepository = authRepository,
+                onBack = { navController.popBackStack() }
             )
         }
     }

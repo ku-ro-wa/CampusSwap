@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ import com.campusswap.app.data.model.Item
 import com.campusswap.app.data.model.ItemStatus
 import com.campusswap.app.data.model.SwapOfferStatus
 import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ChatRepository
 import com.campusswap.app.data.repository.ItemRepository
 import com.campusswap.app.ui.common.DropdownField
 
@@ -55,12 +57,21 @@ fun ItemDetailScreen(
     itemId: String,
     itemRepository: ItemRepository,
     authRepository: AuthRepository,
+    chatRepository: ChatRepository,
     onBack: () -> Unit,
+    onMessageSeller: (String) -> Unit,
     viewModel: ItemDetailViewModel = viewModel(
-        factory = ItemDetailViewModel.factory(itemId, itemRepository, authRepository)
+        factory = ItemDetailViewModel.factory(itemId, itemRepository, authRepository, chatRepository)
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(uiState.openConversationId) {
+        uiState.openConversationId?.let { conversationId ->
+            onMessageSeller(conversationId)
+            viewModel.clearOpenConversation()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -189,33 +200,44 @@ fun ItemDetailScreen(
                             }
                         }
                     }
-                } else if (item.status == ItemStatus.ACTIVE) {
-                    if (uiState.isInterested) {
-                        OutlinedButton(
-                            onClick = viewModel::toggleInterest,
-                            enabled = !uiState.isActionInProgress,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Remove Interest")
+                } else {
+                    if (item.status == ItemStatus.ACTIVE) {
+                        if (uiState.isInterested) {
+                            OutlinedButton(
+                                onClick = viewModel::toggleInterest,
+                                enabled = !uiState.isActionInProgress,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Remove Interest")
+                            }
+                        } else {
+                            Button(
+                                onClick = viewModel::toggleInterest,
+                                enabled = !uiState.isActionInProgress,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("I'm Interested")
+                            }
                         }
-                    } else {
-                        Button(
-                            onClick = viewModel::toggleInterest,
-                            enabled = !uiState.isActionInProgress,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("I'm Interested")
+
+                        if (uiState.canMakeOffer) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = viewModel::openMakeOfferDialog,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Make an Offer")
+                            }
                         }
+                        Spacer(Modifier.height(8.dp))
                     }
 
-                    if (uiState.canMakeOffer) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = viewModel::openMakeOfferDialog,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Make an Offer")
-                        }
+                    OutlinedButton(
+                        onClick = viewModel::messageSeller,
+                        enabled = !uiState.isActionInProgress,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Message Seller")
                     }
                 }
 
