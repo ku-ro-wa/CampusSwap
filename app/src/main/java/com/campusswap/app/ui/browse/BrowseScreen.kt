@@ -83,7 +83,7 @@ fun BrowseScreen(
                 items(uiState.items, key = { it.id }) { item ->
                     ListItem(
                         headlineContent = { Text(item.title) },
-                        supportingContent = { Text("$${item.price}") },
+                        supportingContent = { Text("₱${item.price}") },
                         leadingContent = {
                             val imageUrl = item.imageUrl
                             Box(

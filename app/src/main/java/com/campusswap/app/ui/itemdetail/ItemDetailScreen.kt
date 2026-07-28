@@ -1,6 +1,7 @@
 package com.campusswap.app.ui.itemdetail
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,10 +15,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,7 +34,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +53,10 @@ import com.campusswap.app.data.model.Item
 import com.campusswap.app.data.model.ItemStatus
 import com.campusswap.app.data.model.SwapOfferStatus
 import com.campusswap.app.data.repository.AuthRepository
+import com.campusswap.app.data.repository.ChatRepository
 import com.campusswap.app.data.repository.ItemRepository
 import com.campusswap.app.ui.common.DropdownField
+import com.campusswap.app.ui.common.FullscreenImageDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,12 +64,27 @@ fun ItemDetailScreen(
     itemId: String,
     itemRepository: ItemRepository,
     authRepository: AuthRepository,
+    chatRepository: ChatRepository,
     onBack: () -> Unit,
+    onMessageSeller: (String) -> Unit,
+    onEdit: (String) -> Unit,
     viewModel: ItemDetailViewModel = viewModel(
-        factory = ItemDetailViewModel.factory(itemId, itemRepository, authRepository)
+        factory = ItemDetailViewModel.factory(itemId, itemRepository, authRepository, chatRepository)
     )
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showFullscreenPhoto by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.openConversationId) {
+        uiState.openConversationId?.let { conversationId ->
+            onMessageSeller(conversationId)
+            viewModel.clearOpenConversation()
+        }
+    }
+
+    LaunchedEffect(uiState.isDeleted) {
+        if (uiState.isDeleted) onBack()
+    }
 
     Scaffold(
         topBar = {
@@ -84,17 +108,30 @@ fun ItemDetailScreen(
                         .fillMaxWidth()
                         .height(220.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .let { base -> if (item.imageUrl != null) base.clickable { showFullscreenPhoto = true } else base },
                     contentAlignment = Alignment.Center
                 ) {
                     val imageUrl = item.imageUrl
                     if (imageUrl != null) {
+                        // Fit (not Crop) so the whole photo is visible regardless of its aspect
+                        // ratio - a portrait cover no longer gets cropped down to its middle band.
                         AsyncImage(
                             model = imageUrl,
                             contentDescription = item.title,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
+                        IconButton(
+                            onClick = { showFullscreenPhoto = true },
+                            modifier = Modifier.align(Alignment.TopEnd)
+                        ) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = "View photo fullscreen",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     } else {
                         Icon(Icons.Default.Image, contentDescription = null)
                     }
@@ -104,7 +141,7 @@ fun ItemDetailScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(item.description)
                 Spacer(Modifier.height(8.dp))
-                Text("$${item.price} · ${item.condition} · ${item.category}")
+                Text("₱${item.price} · ${item.condition} · ${item.category}")
                 Text("Posted by ${item.postedByName}")
                 if (item.openToSwap) {
                     Spacer(Modifier.height(8.dp))
@@ -151,6 +188,14 @@ fun ItemDetailScreen(
                         ) {
                             Text("Mark as Sold")
                         }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = { onEdit(item.id) },
+                            enabled = !uiState.isActionInProgress,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Edit Listing")
+                        }
                     }
 
                     Spacer(Modifier.height(16.dp))
@@ -189,33 +234,54 @@ fun ItemDetailScreen(
                             }
                         }
                     }
-                } else if (item.status == ItemStatus.ACTIVE) {
-                    if (uiState.isInterested) {
-                        OutlinedButton(
-                            onClick = viewModel::toggleInterest,
-                            enabled = !uiState.isActionInProgress,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Remove Interest")
+
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = viewModel::openDeleteDialog,
+                        enabled = !uiState.isActionInProgress,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Delete Listing")
+                    }
+                } else {
+                    if (item.status == ItemStatus.ACTIVE) {
+                        if (uiState.isInterested) {
+                            OutlinedButton(
+                                onClick = viewModel::toggleInterest,
+                                enabled = !uiState.isActionInProgress,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Remove Interest")
+                            }
+                        } else {
+                            Button(
+                                onClick = viewModel::toggleInterest,
+                                enabled = !uiState.isActionInProgress,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("I'm Interested")
+                            }
                         }
-                    } else {
-                        Button(
-                            onClick = viewModel::toggleInterest,
-                            enabled = !uiState.isActionInProgress,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("I'm Interested")
+
+                        if (uiState.canMakeOffer) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = viewModel::openMakeOfferDialog,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Make an Offer")
+                            }
                         }
+                        Spacer(Modifier.height(8.dp))
                     }
 
-                    if (uiState.canMakeOffer) {
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = viewModel::openMakeOfferDialog,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Make an Offer")
-                        }
+                    OutlinedButton(
+                        onClick = viewModel::messageSeller,
+                        enabled = !uiState.isActionInProgress,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Message Seller")
                     }
                 }
 
@@ -232,7 +298,31 @@ fun ItemDetailScreen(
                         onDismiss = viewModel::dismissMakeOfferDialog
                     )
                 }
+
+                if (uiState.isDeleteDialogOpen) {
+                    AlertDialog(
+                        onDismissRequest = viewModel::dismissDeleteDialog,
+                        title = { Text("Delete this listing?") },
+                        text = { Text("This can't be undone.") },
+                        confirmButton = {
+                            TextButton(onClick = viewModel::deleteItem, enabled = !uiState.isActionInProgress) {
+                                Text("Delete")
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = viewModel::dismissDeleteDialog) {
+                                Text("Cancel")
+                            }
+                        }
+                    )
+                }
             }
+        }
+    }
+
+    if (showFullscreenPhoto) {
+        uiState.item?.imageUrl?.let { imageUrl ->
+            FullscreenImageDialog(model = imageUrl, onDismiss = { showFullscreenPhoto = false })
         }
     }
 }

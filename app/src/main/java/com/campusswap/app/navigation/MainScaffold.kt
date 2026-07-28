@@ -24,6 +24,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.campusswap.app.data.repository.AuthRepository
 import com.campusswap.app.data.repository.ItemRepository
+import com.campusswap.app.data.repository.UserRepository
 import com.campusswap.app.ui.browse.BrowseScreen
 import com.campusswap.app.ui.profile.MyListingsScreen
 import com.campusswap.app.ui.profile.ProfileScreen
@@ -49,7 +50,8 @@ private fun labelFor(screen: Screen): String = when (screen) {
 fun MainScaffold(
     rootNavController: NavHostController,
     authRepository: AuthRepository,
-    itemRepository: ItemRepository
+    itemRepository: ItemRepository,
+    userRepository: UserRepository
 ) {
     val innerNavController = rememberNavController()
     val backStackEntry by innerNavController.currentBackStackEntryAsState()
@@ -101,7 +103,12 @@ fun MainScaffold(
                 )
             }
             composable(Screen.Profile.route) {
-                ProfileScreen(authRepository = authRepository)
+                ProfileScreen(
+                    userRepository = userRepository,
+                    authRepository = authRepository,
+                    itemRepository = itemRepository,
+                    onConversationsClick = { rootNavController.navigate(Screen.ConversationList.route) }
+                )
             }
         }
     }

@@ -13,17 +13,42 @@ import com.campusswap.app.util.compressImageForUpload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class PostItemViewModel(
     private val itemRepository: ItemRepository,
     private val authRepository: AuthRepository,
-    private val appContext: Context
+    private val appContext: Context,
+    private val editItemId: String? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(PostItemUiState())
     val uiState: StateFlow<PostItemUiState> = _uiState.asStateFlow()
+
+    init {
+        val itemId = editItemId
+        if (itemId != null) {
+            viewModelScope.launch {
+                itemRepository.observeItem(itemId).firstOrNull()?.let { item ->
+                    _uiState.update {
+                        it.copy(
+                            title = item.title,
+                            description = item.description,
+                            price = item.price.toString(),
+                            category = item.category,
+                            condition = item.condition,
+                            existingImageUrl = item.imageUrl,
+                            openToSwap = item.openToSwap,
+                            swapPreferences = item.swapPreferences.orEmpty(),
+                            editingItem = item
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun onTitleChange(value: String) = _uiState.update { it.copy(title = value, errorMessage = null) }
     fun onDescriptionChange(value: String) = _uiState.update { it.copy(description = value, errorMessage = null) }
@@ -56,31 +81,48 @@ class PostItemViewModel(
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val userName = authRepository.getCurrentUserName().orEmpty()
                 val now = System.currentTimeMillis()
                 val imageUri = state.selectedImageUri
                 val imageUrl = if (imageUri != null) {
                     val bytes = compressImageForUpload(appContext, imageUri)
                     itemRepository.uploadItemImage(userId, bytes)
                 } else {
-                    null
+                    state.existingImageUrl
                 }
-                itemRepository.createItem(
-                    Item(
-                        title = state.title.trim(),
-                        description = state.description.trim(),
-                        category = state.category,
-                        price = price,
-                        condition = state.condition,
-                        imageUrl = imageUrl,
-                        postedBy = userId,
-                        postedByName = userName,
-                        openToSwap = state.openToSwap,
-                        swapPreferences = state.swapPreferences.trim().ifBlank { null },
-                        createdAt = now,
-                        updatedAt = now
+                val editingItem = state.editingItem
+                if (editingItem != null) {
+                    itemRepository.updateItem(
+                        editingItem.copy(
+                            title = state.title.trim(),
+                            description = state.description.trim(),
+                            category = state.category,
+                            price = price,
+                            condition = state.condition,
+                            imageUrl = imageUrl,
+                            openToSwap = state.openToSwap,
+                            swapPreferences = state.swapPreferences.trim().ifBlank { null },
+                            updatedAt = now
+                        )
                     )
-                )
+                } else {
+                    val userName = authRepository.getCurrentUserName().orEmpty()
+                    itemRepository.createItem(
+                        Item(
+                            title = state.title.trim(),
+                            description = state.description.trim(),
+                            category = state.category,
+                            price = price,
+                            condition = state.condition,
+                            imageUrl = imageUrl,
+                            postedBy = userId,
+                            postedByName = userName,
+                            openToSwap = state.openToSwap,
+                            swapPreferences = state.swapPreferences.trim().ifBlank { null },
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
                 _uiState.update { it.copy(isLoading = false, isDone = true) }
             } catch (e: Exception) {
                 _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Failed to post item") }
@@ -89,9 +131,13 @@ class PostItemViewModel(
     }
 
     companion object {
-        fun factory(itemRepository: ItemRepository, authRepository: AuthRepository, appContext: Context) =
-            viewModelFactory {
-                initializer { PostItemViewModel(itemRepository, authRepository, appContext) }
-            }
+        fun factory(
+            itemRepository: ItemRepository,
+            authRepository: AuthRepository,
+            appContext: Context,
+            editItemId: String? = null
+        ) = viewModelFactory {
+            initializer { PostItemViewModel(itemRepository, authRepository, appContext, editItemId) }
+        }
     }
 }

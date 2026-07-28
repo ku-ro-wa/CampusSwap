@@ -21,7 +21,10 @@ data class ItemDetailUiState(
     val currentUserId: String? = null,
     val isActionInProgress: Boolean = false,
     val errorMessage: String? = null,
-    val makeOfferState: MakeOfferState = MakeOfferState()
+    val makeOfferState: MakeOfferState = MakeOfferState(),
+    val openConversationId: String? = null,
+    val isDeleteDialogOpen: Boolean = false,
+    val isDeleted: Boolean = false
 ) {
     val isOwner: Boolean get() = item != null && currentUserId != null && item.postedBy == currentUserId
     val isInterested: Boolean get() = interests.any { it.userId == currentUserId }

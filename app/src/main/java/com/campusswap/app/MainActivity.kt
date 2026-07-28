@@ -19,7 +19,9 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CampusSwapNavGraph(
                         authRepository = container.authRepository,
-                        itemRepository = container.itemRepository
+                        itemRepository = container.itemRepository,
+                        userRepository = container.userRepository,
+                        chatRepository = container.chatRepository
                     )
                 }
             }
